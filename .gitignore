@@ -1,0 +1,23 @@
+# Build outputs
+.gradle/
+build/
+**/build/
+captures/
+.cxx/
+
+# Local config (machine-specific SDK path etc.)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Generated sample outputs (keep original samples, ignore regenerable results)
+samples/outputs/
+samples/offline_unwrap/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
