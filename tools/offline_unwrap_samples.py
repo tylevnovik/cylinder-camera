@@ -1,3 +1,18 @@
+"""Offline regression harness for the four-corner cylindrical arc unwrap.
+
+This is a Python port of the Kotlin pipeline (ArcEstimator + ArcUnwrapCore
++ LabelDetector) so the algorithm can be validated against the sample photos
+without a device. Run:
+
+    uv run --with opencv-python --with numpy --with pillow \\
+        python tools/offline_unwrap_samples.py
+
+Outputs land in samples/offline_unwrap/ and include, per sample: the detected
+quad overlay, a plain rectangular crop, the arc-unwrap result, a contact sheet,
+plus a metrics.json measuring how straight the orange reference bands come out.
+If cv2 is unavailable the detector falls back to a default centered rectangle.
+"""
+
 from __future__ import annotations
 
 import json
@@ -8,93 +23,61 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+try:
+    import cv2
+
+    HAS_CV2 = True
+except ImportError:
+    HAS_CV2 = False
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / "samples"
 OUT = SAMPLES / "offline_unwrap"
 MAX_SIDE = 2400
 
+# Visible arc half-angle the unwrap inverts. Mirrors the app default (seek bar
+# 80% -> ~168 deg).
+THETA_SPAN_DEG = 168.0
+WORK_SIDE = 800
+
 
 @dataclass(frozen=True)
-class Selection:
-    left: float
-    top: float
-    right: float
-    bottom: float
-    center_x: float
-    side_coverage: float
-    vertical_perspective: float
+class Quad:
+    """Four corners in source-image coordinates: tl, tr, br, bl (clockwise)."""
 
-
-CONFIGS: dict[str, Selection] = {
-    # Front-facing frame. This is the main single-image cylinder unwrap case.
-    "IMG_20260614_214204.jpg": Selection(
-        left=1040,
-        top=570,
-        right=2055,
-        bottom=3650,
-        center_x=1544,
-        side_coverage=0.995,
-        vertical_perspective=0.12,
-    ),
-    # Side views are kept in the batch so regression output shows the model's limits.
-    "IMG_20260614_214221.jpg": Selection(
-        left=1160,
-        top=540,
-        right=2045,
-        bottom=3650,
-        center_x=1615,
-        side_coverage=0.98,
-        vertical_perspective=0.10,
-    ),
-    "IMG_20260614_214230.jpg": Selection(
-        left=1010,
-        top=560,
-        right=1970,
-        bottom=3650,
-        center_x=1490,
-        side_coverage=0.98,
-        vertical_perspective=0.10,
-    ),
-    "IMG_20260614_214240.jpg": Selection(
-        left=1010,
-        top=560,
-        right=1980,
-        bottom=3650,
-        center_x=1510,
-        side_coverage=0.99,
-        vertical_perspective=0.11,
-    ),
-}
+    tl: tuple[float, float]
+    tr: tuple[float, float]
+    br: tuple[float, float]
+    bl: tuple[float, float]
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     metrics = []
     contact_sheets = []
-    for name, selection in CONFIGS.items():
-        path = SAMPLES / name
+    for path in sorted(SAMPLES.glob("IMG_*.jpg")):
         source = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
         prepared, scale = prepare_for_processing(source)
-        scaled_selection = scale_selection(selection, scale)
 
-        preview = draw_selection(prepared, scaled_selection)
-        plain = plain_rect(prepared, scaled_selection)
-        old = old_unwrap(prepared, scaled_selection)
-        current, estimate = cylinder_unwrap(prepared, scaled_selection)
+        corners = detect_quad(prepared)
+        if corners is None:
+            corners = default_quad(prepared)
 
-        stem = Path(name).stem
+        preview = draw_quad(prepared, corners)
+        plain = plain_rect(prepared, corners)
+        result, estimate = arc_unwrap(prepared, corners)
+
+        stem = path.stem
         preview.save(OUT / f"{stem}_selection.jpg", quality=92)
         plain.save(OUT / f"{stem}_plain_rect.jpg", quality=92)
-        old.save(OUT / f"{stem}_old_formula.jpg", quality=92)
-        current.save(OUT / f"{stem}_current_formula.jpg", quality=92)
+        result.save(OUT / f"{stem}_arc_formula.jpg", quality=92)
 
         sheet = make_sheet(
             [
-                ("selection", preview),
+                ("detection", preview),
                 ("plain rect", plain),
-                ("old formula", old),
-                ("current formula", current),
+                ("arc formula", result),
             ],
             title=stem,
         )
@@ -102,29 +85,25 @@ def main() -> None:
         sheet.save(sheet_path, quality=92)
         contact_sheets.append((stem, sheet))
 
-        rect_width = scaled_selection.right - scaled_selection.left
         plain_bands = orange_band_metrics(plain)
-        current_bands = orange_band_metrics(current)
+        arc_bands = orange_band_metrics(result)
         metrics.append(
             {
-                "sample": name,
-                "scale": scale,
-                "rect": [
-                    round(scaled_selection.left, 2),
-                    round(scaled_selection.top, 2),
-                    round(scaled_selection.right, 2),
-                    round(scaled_selection.bottom, 2),
-                ],
-                "center_x": round(scaled_selection.center_x, 2),
+                "sample": path.name,
+                "detection": "cv2" if HAS_CV2 else "fallback",
+                "corners": {
+                    "tl": [round(corners.tl[0], 2), round(corners.tl[1], 2)],
+                    "tr": [round(corners.tr[0], 2), round(corners.tr[1], 2)],
+                    "br": [round(corners.br[0], 2), round(corners.br[1], 2)],
+                    "bl": [round(corners.bl[0], 2), round(corners.bl[1], 2)],
+                },
+                "theta_span_deg": THETA_SPAN_DEG,
                 "radius": round(estimate["radius"], 2),
-                "theta_span_rad": round(estimate["theta_end"] - estimate["theta_start"], 4),
-                "theta_span_deg": round(math.degrees(estimate["theta_end"] - estimate["theta_start"]), 2),
-                "output": [current.width, current.height],
-                "width_gain": round(current.width / rect_width, 3),
-                "vertical_perspective": scaled_selection.vertical_perspective,
+                "center_x": round(estimate["center_x"], 2),
+                "output": [result.width, result.height],
                 "plain_orange_band_curve": plain_bands,
-                "current_orange_band_curve": current_bands,
-            },
+                "arc_orange_band_curve": arc_bands,
+            }
         )
 
     (OUT / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
@@ -141,112 +120,114 @@ def prepare_for_processing(image: Image.Image) -> tuple[Image.Image, float]:
     return image.resize(size, Image.Resampling.LANCZOS), scale
 
 
-def scale_selection(selection: Selection, scale: float) -> Selection:
-    return Selection(
-        left=selection.left * scale,
-        top=selection.top * scale,
-        right=selection.right * scale,
-        bottom=selection.bottom * scale,
-        center_x=selection.center_x * scale,
-        side_coverage=selection.side_coverage,
-        vertical_perspective=selection.vertical_perspective,
+def default_quad(image: Image.Image) -> Quad:
+    w, h = image.size
+    left, right = w * 0.18, w * 0.82
+    top, bottom = h * 0.25, h * 0.75
+    return Quad(
+        tl=(left, top), tr=(right, top), br=(right, bottom), bl=(left, bottom)
     )
 
 
-def plain_rect(image: Image.Image, selection: Selection) -> Image.Image:
-    crop = image.crop(
-        (
-            round(selection.left),
-            round(selection.top),
-            round(selection.right),
-            round(selection.bottom),
-        ),
-    )
-    return crop.resize((1200, round(1200 * crop.height / crop.width)), Image.Resampling.BICUBIC)
+def detect_quad(image: Image.Image) -> Quad | None:
+    """Port of LabelDetector: Canny -> largest contour -> approxPolyDP quad."""
+    if not HAS_CV2:
+        print("warning: cv2 not available, using default rectangle")
+        return None
+    arr = np.asarray(image)
+    longest = max(arr.shape[:2])
+    if longest > WORK_SIDE:
+        s = WORK_SIDE / longest
+        small = cv2.resize(arr, (round(arr.shape[1] * s), round(arr.shape[0] * s)))
+        scale_x = arr.shape[1] / small.shape[1]
+        scale_y = arr.shape[0] / small.shape[0]
+    else:
+        small = arr
+        scale_x = scale_y = 1.0
+
+    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
+    gray = cv2.blur(gray, (3, 3))
+    edges = cv2.Canny(gray, 50, 150)
+    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    min_area = small.shape[0] * small.shape[1] * 0.05
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True):
+        if cv2.contourArea(contour) < min_area:
+            break
+        peri = cv2.arcLength(contour, True)
+        approx = cv2.approxPolyDP(contour, peri * 0.02, True)
+        if len(approx) != 4:
+            continue
+        pts = [p[0] for p in approx]
+        ordered = order_corners(pts)
+        return Quad(
+            tl=(ordered[0][0] * scale_x, ordered[0][1] * scale_y),
+            tr=(ordered[1][0] * scale_x, ordered[1][1] * scale_y),
+            br=(ordered[2][0] * scale_x, ordered[2][1] * scale_y),
+            bl=(ordered[3][0] * scale_x, ordered[3][1] * scale_y),
+        )
+    return None
 
 
-def old_unwrap(image: Image.Image, selection: Selection) -> Image.Image:
-    half_width = (selection.right - selection.left) / 2
-    radius = half_width / math.sin(1.0)
-    return unwrap(
-        image=image,
-        center_x=selection.center_x,
-        radius=radius,
-        top_y=selection.top,
-        bottom_y=selection.bottom,
-        theta_start=-1.0,
-        theta_end=1.0,
-        output_width=1200,
-        output_height=round(selection.bottom - selection.top),
-        vertical_perspective=0.0,
-    )
+def order_corners(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Order four points as TL, TR, BR, BL via sum/diff heuristics."""
+    by_sum = sorted(pts, key=lambda p: p[0] + p[1])
+    by_diff = sorted(pts, key=lambda p: p[1] - p[0])
+    tl = by_sum[0]
+    br = by_sum[-1]
+    bl = by_diff[0]
+    tr = by_diff[-1]
+    return [tl, tr, br, bl]
 
 
-def estimate_projection(selection: Selection) -> dict[str, float | int]:
-    coverage = clamp(selection.side_coverage, 0.5, 1.0)
-    left_distance = selection.left - selection.center_x
-    right_distance = selection.right - selection.center_x
-    max_distance = max(abs(left_distance), abs(right_distance), 1.0)
-    radius = max_distance / coverage
-    raw_start = math.asin(clamp(left_distance / radius, -coverage, coverage))
-    raw_end = math.asin(clamp(right_distance / radius, -coverage, coverage))
-    theta_start = min(raw_start, raw_end)
-    theta_end = max(raw_start, raw_end)
-    output_width = round(radius * (theta_end - theta_start))
-    output_width = round(clamp(output_width, 480, 2400))
-    output_height = round(clamp(selection.bottom - selection.top, 240, 1800))
+def estimate_projection(corners: Quad) -> dict[str, float]:
+    """Port of ArcEstimator: radius derived symmetrically from corner span."""
+    theta_span = math.radians(THETA_SPAN_DEG)
+    half_span = theta_span / 2
+    top_cx = (corners.tl[0] + corners.tr[0]) / 2
+    bot_cx = (corners.bl[0] + corners.br[0]) / 2
+    center_x = (top_cx + bot_cx) / 2
+    top_hw = (corners.tr[0] - corners.tl[0]) / 2
+    bot_hw = (corners.br[0] - corners.bl[0]) / 2
+    half_width = (top_hw + bot_hw) / 2
+    radius = max(half_width / math.sin(half_span), 1.0)
+    output_width = round(max(min(radius * theta_span, 2400), 480))
+    top_h = abs(corners.tr[1] - corners.tl[1])
+    bot_h = abs(corners.br[1] - corners.bl[1])
+    output_height = round(max(min(max(top_h, bot_h), 1800), 240))
     return {
+        "center_x": center_x,
         "radius": radius,
-        "theta_start": theta_start,
-        "theta_end": theta_end,
+        "theta_start": -half_span,
+        "theta_end": half_span,
         "output_width": output_width,
         "output_height": output_height,
     }
 
 
-def cylinder_unwrap(image: Image.Image, selection: Selection) -> tuple[Image.Image, dict[str, float | int]]:
-    estimate = estimate_projection(selection)
-    result = unwrap(
-        image=image,
-        center_x=selection.center_x,
-        radius=float(estimate["radius"]),
-        top_y=selection.top,
-        bottom_y=selection.bottom,
-        theta_start=float(estimate["theta_start"]),
-        theta_end=float(estimate["theta_end"]),
-        output_width=int(estimate["output_width"]),
-        output_height=int(estimate["output_height"]),
-        vertical_perspective=selection.vertical_perspective,
-    )
-    return result, estimate
-
-
-def unwrap(
-    image: Image.Image,
-    center_x: float,
-    radius: float,
-    top_y: float,
-    bottom_y: float,
-    theta_start: float,
-    theta_end: float,
-    output_width: int,
-    output_height: int,
-    vertical_perspective: float,
-) -> Image.Image:
+def arc_unwrap(image: Image.Image, corners: Quad) -> tuple[Image.Image, dict[str, float]]:
+    """Port of ArcUnwrapCore: sin(theta) horizontal, per-corner vertical."""
+    est = estimate_projection(corners)
     arr = np.asarray(image).astype(np.float32)
     h, w, _ = arr.shape
-    ys = np.linspace(0.0, 1.0, output_height, dtype=np.float32)
-    us = np.linspace(0.0, 1.0, output_width, dtype=np.float32)
-    theta = theta_start + us * (theta_end - theta_start)
-    source_x = center_x + radius * np.sin(theta)
-    mid_y = (top_y + bottom_y) / 2.0
-    height = bottom_y - top_y
-    curve = clamp(vertical_perspective, 0.0, 0.6)
-    y_scale = 1.0 - curve * (1.0 - np.maximum(np.cos(theta), 0.0))
-    source_y = mid_y + (ys[:, None] - 0.5) * height * y_scale[None, :]
+    ow, oh = int(est["output_width"]), int(est["output_height"])
+    us = np.linspace(0.0, 1.0, ow, dtype=np.float32)
+    vs = np.linspace(0.0, 1.0, oh, dtype=np.float32)
+    theta = est["theta_start"] + us * (est["theta_end"] - est["theta_start"])
+    source_x = est["center_x"] + est["radius"] * np.sin(theta)
+    # Vertical bounds interpolated across corners per column u.
+    y_top = corners.tl[1] + (corners.tr[1] - corners.tl[1]) * us
+    y_bot = corners.bl[1] + (corners.br[1] - corners.bl[1]) * us
+    source_y = y_top[None, :] + (y_bot - y_top)[None, :] * vs[:, None]
     source_x_grid = np.broadcast_to(source_x[None, :], source_y.shape)
     sampled = bilinear(arr, source_x_grid, source_y, w, h)
-    return Image.fromarray(np.clip(sampled, 0, 255).astype(np.uint8), "RGB")
+    return Image.fromarray(np.clip(sampled, 0, 255).astype(np.uint8), "RGB"), est
+
+
+def plain_rect(image: Image.Image, corners: Quad) -> Image.Image:
+    xs = [corners.tl[0], corners.tr[0], corners.br[0], corners.bl[0]]
+    ys = [corners.tl[1], corners.tr[1], corners.br[1], corners.bl[1]]
+    crop = image.crop((round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys))))
+    return crop.resize((1200, round(1200 * crop.height / max(crop.width, 1))), Image.Resampling.BICUBIC)
 
 
 def bilinear(arr: np.ndarray, x: np.ndarray, y: np.ndarray, width: int, height: int) -> np.ndarray:
@@ -263,20 +244,20 @@ def bilinear(arr: np.ndarray, x: np.ndarray, y: np.ndarray, width: int, height: 
     return top * (1 - dy) + bottom * dy
 
 
-def draw_selection(image: Image.Image, selection: Selection) -> Image.Image:
+def draw_quad(image: Image.Image, corners: Quad) -> Image.Image:
     preview = image.copy()
     draw = ImageDraw.Draw(preview)
-    rect = (selection.left, selection.top, selection.right, selection.bottom)
-    draw.rectangle(rect, outline=(255, 255, 255), width=5)
-    draw.line((selection.center_x, selection.top, selection.center_x, selection.bottom), fill=(80, 170, 255), width=5)
+    pts = [corners.tl, corners.tr, corners.br, corners.bl, corners.tl]
+    draw.line([(x, y) for x, y in pts], fill=(255, 255, 255), width=5)
+    for x, y in [corners.tl, corners.tr, corners.br, corners.bl]:
+        r = 16
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=(80, 170, 255))
     return preview
 
 
 def orange_band_metrics(image: Image.Image) -> dict[str, float | int | None]:
     arr = np.asarray(image).astype(np.int16)
-    red = arr[:, :, 0]
-    green = arr[:, :, 1]
-    blue = arr[:, :, 2]
+    red, green, blue = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
     mask = (red > 120) & (green > 45) & (green < 150) & (blue < 90) & (red > green + 25)
     components = connected_components(mask)
     bands = []
@@ -313,8 +294,7 @@ def connected_components(mask: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]
                 continue
             stack = [(start_x, start_y)]
             seen[start_y, start_x] = True
-            xs = []
-            ys = []
+            xs, ys = [], []
             while stack:
                 x, y = stack.pop()
                 xs.append(x)
@@ -356,10 +336,6 @@ def make_sheet(items: list[tuple[str, Image.Image]], title: str) -> Image.Image:
         sheet.paste(thumb, (x, y))
         x += thumb_w + gap
     return sheet
-
-
-def clamp(value: float, low: float, high: float) -> float:
-    return min(max(value, low), high)
 
 
 if __name__ == "__main__":

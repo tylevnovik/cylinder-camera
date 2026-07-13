@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32"
+    android:tint="@color/color_primary">
+
+    <!-- Cylinder body -->
+    <path
+        android:pathData="M9,10 C9,8 23,8 23,10 L23,22 C23,24 9,24 9,22 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000" />
+
+    <!-- Top ellipse -->
+    <path
+        android:pathData="M9,10 C9,8 23,8 23,10 C23,12 9,12 9,10 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000" />
+
+    <!-- Down arrow -->
+    <path
+        android:pathData="M16,16 L16,28 M12,24 L16,28 L20,24"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+</vector>

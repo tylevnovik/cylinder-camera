@@ -1,7 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="color_background">#101418</color>
+    <color name="color_background">#0E1116</color>
+    <color name="color_background_elevated">#161B22</color>
     <color name="color_surface">#1B2229</color>
+    <color name="color_surface_variant">#222A33</color>
     <color name="color_primary">#3EA6FF</color>
+    <color name="color_primary_dark">#1F7FD9</color>
+    <color name="color_primary_dim">#1A3C5C</color>
+    <color name="color_accent">#7CE7C6</color>
     <color name="color_text">#F5F7FA</color>
+    <color name="color_text_secondary">#9AA7B4</color>
+    <color name="color_text_tertiary">#5F6B76</color>
+    <color name="color_divider">#2A323C</color>
+    <color name="color_warning">#FFB454</color>
+    <color name="color_error">#FF6B6B</color>
+    <color name="color_success">#7CE7C6</color>
 </resources>

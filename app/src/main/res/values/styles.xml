@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@color/color_background</item>
         <item name="android:navigationBarColor">@color/color_background</item>
+        <item name="android:windowBackground">@color/color_background</item>
+        <item name="android:colorBackground">@color/color_background</item>
+        <item name="android:textColorPrimary">@color/color_text</item>
+        <item name="android:textColorSecondary">@color/color_text_secondary</item>
+        <item name="android:buttonStyle">@style/Widget.Cylinder.Button</item>
+        <item name="android:imageButtonStyle">@style/Widget.Cylinder.ImageButton</item>
     </style>
+
+    <style name="Widget.Cylinder.Button" parent="android:style/Widget.Material.Button">
+        <item name="android:textColor">@color/color_text</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:background">@drawable/bg_button_primary</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+    </style>
+
+    <style name="Widget.Cylinder.ImageButton" parent="android:style/Widget.Material.ImageButton">
+        <item name="android:background">@drawable/bg_button_overlay</item>
+    </style>
+
 </resources>

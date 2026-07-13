@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/color_surface_variant">
+    <item android:state_enabled="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/color_surface" />
+            <stroke android:width="1dp" android:color="@color/color_divider" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/color_background_elevated" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</ripple>

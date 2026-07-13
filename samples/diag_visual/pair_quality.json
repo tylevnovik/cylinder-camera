@@ -1,0 +1,90 @@
+[
+  {
+    "pair": 1,
+    "dx": 0,
+    "dy": 20,
+    "conf": 0.453,
+    "step_deg": 0.0,
+    "overlap_w": 180,
+    "overlap_pct": 100.0,
+    "mad": 49.4,
+    "bad_pixel_pct": 43.1
+  },
+  {
+    "pair": 5,
+    "dx": 37,
+    "dy": -6,
+    "conf": 0.854,
+    "step_deg": 11.7,
+    "overlap_w": 143,
+    "overlap_pct": 79.4,
+    "mad": 19.5,
+    "bad_pixel_pct": 16.3
+  },
+  {
+    "pair": 10,
+    "dx": 36,
+    "dy": -2,
+    "conf": 0.946,
+    "step_deg": 11.4,
+    "overlap_w": 144,
+    "overlap_pct": 80.0,
+    "mad": 9.9,
+    "bad_pixel_pct": 7.8
+  },
+  {
+    "pair": 15,
+    "dx": 38,
+    "dy": -2,
+    "conf": 0.936,
+    "step_deg": 12.1,
+    "overlap_w": 142,
+    "overlap_pct": 78.9,
+    "mad": 9.6,
+    "bad_pixel_pct": 5.0
+  },
+  {
+    "pair": 20,
+    "dx": 60,
+    "dy": 0,
+    "conf": 0.897,
+    "step_deg": 19.0,
+    "overlap_w": 120,
+    "overlap_pct": 66.7,
+    "mad": 13.6,
+    "bad_pixel_pct": 10.9
+  },
+  {
+    "pair": 25,
+    "dx": 26,
+    "dy": 5,
+    "conf": 0.88,
+    "step_deg": 8.3,
+    "overlap_w": 154,
+    "overlap_pct": 85.6,
+    "mad": 9.9,
+    "bad_pixel_pct": 6.2
+  },
+  {
+    "pair": 30,
+    "dx": 23,
+    "dy": 2,
+    "conf": 0.807,
+    "step_deg": 7.3,
+    "overlap_w": 157,
+    "overlap_pct": 87.2,
+    "mad": 20.0,
+    "bad_pixel_pct": 15.9
+  },
+  {
+    "pair": 35,
+    "dx": 38,
+    "dy": 9,
+    "conf": 0.786,
+    "step_deg": 12.1,
+    "overlap_w": 142,
+    "overlap_pct": 78.9,
+    "mad": 21.5,
+    "bad_pixel_pct": 20.0
+  }
+]

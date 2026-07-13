@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32"
+    android:tint="@color/color_primary">
+
+    <!-- Folder -->
+    <path
+        android:pathData="M5,9 C5,7.9 5.9,7 7,7 L12,7 L14,9 L25,9 C26.1,9 27,9.9 27,11 L27,23 C27,24.1 26.1,25 25,25 L7,25 C5.9,25 5,24.1 5,23 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000" />
+
+    <!-- Image icon inside folder -->
+    <path
+        android:pathData="M10,13 L22,13 L22,21 L10,21 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.4"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M10,19 L14,15 L17,18 L20,15 L22,17"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+</vector>

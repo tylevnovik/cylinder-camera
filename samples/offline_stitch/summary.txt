@@ -1,0 +1,8 @@
+Frames: 38
+Strip size: 180x1680
+Accumulated angle: 391.7° / 360°
+Closed: True
+Panorama: 1134x1710
+Low-confidence pairs: none
+Mean step: 10.6°
+Mean confidence: 0.876

@@ -38,16 +38,27 @@ import com.cylinder.camera.storage.ImageSaver
 import com.cylinder.camera.ui.EditImageView
 import com.cylinder.camera.ui.EditSelection
 import com.cylinder.camera.ui.GuideOverlayView
-import com.cylinder.camera.vision.CylinderParams
-import com.cylinder.camera.vision.CylinderUnwrapper
+import com.cylinder.camera.ui.ScanProgressRing
+import com.cylinder.camera.ui.scaled
+import com.cylinder.camera.ui.toQuad
+import com.cylinder.camera.vision.ArcStripExtractor
+import com.cylinder.camera.vision.ArcUnwrapper
 import com.cylinder.camera.vision.ImageQualityAnalyzer
+import com.cylinder.camera.vision.PanoramaBuilderFacade
 import com.cylinder.camera.vision.PerspectiveCorrector
-import com.cylinder.camera.vision.StripExtractor
-import com.cylinder.camera.vision.StripStitcher
-import com.cylinder.camera.vision.core.CylinderProjectionEstimator
+import com.cylinder.camera.vision.StripAligner
+import com.cylinder.camera.vision.UnwrapParams
+import com.cylinder.camera.vision.detection.LabelDetector
+import com.cylinder.camera.vision.toPixelImage
+import com.cylinder.camera.vision.core.ArcEstimator
+import com.cylinder.camera.vision.core.CylinderEdgeDetector
+import com.cylinder.camera.vision.core.CylinderGeometry
+import com.cylinder.camera.vision.core.Pt
+import com.cylinder.camera.vision.core.QuadCorners
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -57,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private var pendingSaveAction: (() -> Unit)? = null
     private var capturedBitmap: Bitmap? = null
     private val scanFrames = mutableListOf<ScanFrame>()
+    private var accumulatedScanAngle = 0f
 
     private val requestCameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -97,25 +109,127 @@ class MainActivity : ComponentActivity() {
         stopCamera()
         val root = verticalRoot()
         root.gravity = Gravity.CENTER_HORIZONTAL
-        root.setPadding(dp(24), dp(32), dp(24), dp(24))
+        root.setPadding(dp(24), dp(40), dp(24), dp(24))
 
-        root.addView(title("柱面标签扫描器"))
-        root.addView(body("拍摄圆柱瓶身标签，并展开成规则长方形图片。"))
-        root.addView(spacer(24))
+        // Hero: logo + app name + tagline
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(20))
+        }
+        hero.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_logo_mark)
+                layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
+            },
+        )
+        hero.addView(spacer(8))
+        hero.addView(
+            TextView(this).apply {
+                text = getString(R.string.app_name)
+                textSize = 26f
+                setTextColor(getColor(R.color.color_text))
+                gravity = Gravity.CENTER
+            },
+        )
+        hero.addView(
+            TextView(this).apply {
+                text = getString(R.string.app_tagline)
+                textSize = 14f
+                setTextColor(getColor(R.color.color_text_secondary))
+                gravity = Gravity.CENTER
+            },
+        )
+        root.addView(hero)
 
-        root.addView(primaryButton("单张柱面展开") { showCaptureScreen() })
-        root.addView(spacer(12))
-        root.addView(primaryButton("从相册导入测试") { importImageLauncher.launch("image/*") })
-        root.addView(spacer(12))
-        root.addView(primaryButton("环面扫描（手动多帧）") { showMultiScanScreen() })
-        root.addView(spacer(24))
+        // Feature cards
         root.addView(
-            body(
-                "MVP 已覆盖：CameraX 预览/拍照、辅助线、手动选区、透视矫正、柱面展开、相册保存、分享、多帧条带拼接。",
+            featureCard(
+                iconRes = R.drawable.ic_feature_single,
+                titleRes = R.string.feature_single_title,
+                descRes = R.string.feature_single_desc,
+                onClick = { showCaptureScreen() },
             ),
+        )
+        root.addView(spacer(12))
+        root.addView(
+            featureCard(
+                iconRes = R.drawable.ic_feature_scan,
+                titleRes = R.string.feature_scan_title,
+                descRes = R.string.feature_scan_desc,
+                onClick = { showMultiScanScreen() },
+            ),
+        )
+        root.addView(spacer(12))
+        root.addView(
+            featureCard(
+                iconRes = R.drawable.ic_feature_import,
+                titleRes = R.string.feature_import_title,
+                descRes = R.string.feature_import_desc,
+                onClick = { importImageLauncher.launch("image/*") },
+            ),
+        )
+        root.addView(spacer(24))
+
+        root.addView(
+            TextView(this).apply {
+                text = "MVP · CameraX + OpenCV 4.12 · 纯 Kotlin 实现"
+                textSize = 11f
+                setTextColor(getColor(R.color.color_text_tertiary))
+                gravity = Gravity.CENTER
+            },
         )
 
         setContentView(root)
+    }
+
+    private fun featureCard(
+        iconRes: Int,
+        titleRes: Int,
+        descRes: Int,
+        onClick: () -> Unit,
+    ): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundResource(R.drawable.bg_card)
+        setPadding(dp(18), dp(18), dp(18), dp(18))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        addView(
+            ImageView(this@MainActivity).apply {
+                setImageResource(iconRes)
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            },
+        )
+        val textColumn = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        textColumn.addView(
+            TextView(this@MainActivity).apply {
+                text = getString(titleRes)
+                textSize = 17f
+                setTextColor(getColor(R.color.color_text))
+            },
+        )
+        textColumn.addView(
+            TextView(this@MainActivity).apply {
+                text = getString(descRes)
+                textSize = 13f
+                setTextColor(getColor(R.color.color_text_secondary))
+                setLineSpacing(2f, 1f)
+            },
+        )
+        addView(textColumn)
+        addView(
+            TextView(this@MainActivity).apply {
+                text = "›"
+                textSize = 28f
+                setTextColor(getColor(R.color.color_text_tertiary))
+            },
+        )
     }
 
     private fun importImage(uri: Uri) {
@@ -228,6 +342,16 @@ class MainActivity : ComponentActivity() {
                     bottomMargin = dp(28)
                 },
             )
+            val captureSpinner = ProgressBar(this).apply {
+                visibility = View.GONE
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.color_primary))
+            }
+            root.addView(
+                captureSpinner,
+                FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                    bottomMargin = dp(36)
+                },
+            )
 
             setContentView(root)
             val controller = CameraController(this, previewView) { quality ->
@@ -243,7 +367,8 @@ class MainActivity : ComponentActivity() {
             }
             captureButton.setOnClickListener {
                 captureButton.isEnabled = false
-                captureButton.text = "处理中..."
+                captureButton.visibility = View.INVISIBLE
+                captureSpinner.visibility = View.VISIBLE
                 controller.takePicture(
                     onResult = { bitmap ->
                         capturedBitmap = bitmap
@@ -251,7 +376,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onError = { error ->
                         captureButton.isEnabled = true
-                        captureButton.text = "拍照"
+                        captureButton.visibility = View.VISIBLE
+                        captureSpinner.visibility = View.GONE
                         toast("拍照失败：${error.message ?: "未知错误"}")
                     },
                 )
@@ -298,69 +424,72 @@ class MainActivity : ComponentActivity() {
         val debugText = body("")
         controls.addView(debugText)
         val arcLabel = body("")
-        val curveLabel = body("")
         val arcSeek = SeekBar(this).apply {
             max = 100
-            progress = 96
-        }
-        val curveSeek = SeekBar(this).apply {
-            max = 100
-            progress = 40
+            progress = 80
         }
         controls.addView(arcLabel)
         controls.addView(arcSeek)
-        controls.addView(curveLabel)
-        controls.addView(curveSeek)
-        fun currentSideCoverage(): Float = 0.72f + arcSeek.progress / 100f * 0.28f
-        fun currentCurve(): Float = curveSeek.progress / 100f * 0.30f
-        fun refreshDebug(selection: EditSelection = editor.selection) {
-            val rect = selection.rect
+        // thetaSpan is the visible arc half-angle the unwrap inverts. Larger
+        // span = more aggressive de-curving of the cylinder edges. Mapped to
+        // ~120°..180° (the practical range for a phone photo of a cylinder).
+        fun currentThetaSpan(): Float = (120f + arcSeek.progress / 100f * 60f) * (PI / 180f).toFloat()
+        fun refreshDebug(selection: EditSelection = editor.currentSelection) {
             val mode = if (modeGroup.checkedRadioButtonId == cylinderButton.id) "柱面" else "透视"
-            arcLabel.text = "展开强度：${"%.2f".format(currentSideCoverage())}（越大，侧边拉开越明显）"
-            curveLabel.text = "弧线补偿：${"%.2f".format(currentCurve())}（修正上下横线弯曲）"
+            val spanDeg = currentThetaSpan() * 180f / PI.toFloat()
+            arcLabel.text = "弧覆盖角度：${spanDeg.roundToInt()}°（越大，侧边展开越强）"
             val cylinderControlsVisible = mode == "柱面"
             arcLabel.visibility = if (cylinderControlsVisible) View.VISIBLE else View.GONE
             arcSeek.visibility = if (cylinderControlsVisible) View.VISIBLE else View.GONE
-            curveLabel.visibility = if (cylinderControlsVisible) View.VISIBLE else View.GONE
-            curveSeek.visibility = if (cylinderControlsVisible) View.VISIBLE else View.GONE
             if (mode == "柱面") {
-                val estimate = CylinderProjectionEstimator.estimate(
-                    centerX = selection.centerX,
-                    leftX = rect.left,
-                    rightX = rect.right,
-                    topY = rect.top,
-                    bottomY = rect.bottom,
-                    sideCoverage = currentSideCoverage(),
-                    verticalPerspective = currentCurve(),
-                )
+                val corners = selection.toQuad()
+                val estimate = ArcEstimator.estimate(corners, thetaSpan = currentThetaSpan())
                 debugText.text =
-                    "模式 柱面  centerX ${selection.centerX.roundToInt()}  radius ${estimate.radius.roundToInt()}\n" +
-                        "top ${rect.top.roundToInt()}  bottom ${rect.bottom.roundToInt()}  输出 ${estimate.outputWidth}x${estimate.outputHeight}\n" +
-                        "θ[${"%.2f".format(estimate.thetaStart)}, ${"%.2f".format(estimate.thetaEnd)}]  纵向曲率 ${"%.2f".format(estimate.verticalPerspective)}"
+                    "模式 柱面  centerX ${estimate.centerX.roundToInt()}  radius ${estimate.radius.roundToInt()}\n" +
+                        "TL(${selection.tl.x.roundToInt()},${selection.tl.y.roundToInt()}) " +
+                        "TR(${selection.tr.x.roundToInt()},${selection.tr.y.roundToInt()})\n" +
+                        "BL(${selection.bl.x.roundToInt()},${selection.bl.y.roundToInt()}) " +
+                        "BR(${selection.br.x.roundToInt()},${selection.br.y.roundToInt()})\n" +
+                        "弧角 ${spanDeg.roundToInt()}°  输出 ${estimate.outputWidth}x${estimate.outputHeight}"
             } else {
-                val outputWidth = rect.width().roundToInt().coerceIn(240, 2400)
-                val outputHeight = rect.height().roundToInt().coerceIn(240, 1600)
                 debugText.text =
-                    "模式 透视拉正（不做柱面展开）\n" +
-                        "top ${rect.top.roundToInt()}  bottom ${rect.bottom.roundToInt()}  输出 ${outputWidth}x$outputHeight"
+                    "模式 透视拉正（四点拉直，不做柱面展开）\n" +
+                        "四角点 ${selection.tl.x.roundToInt()},${selection.tl.y.roundToInt()} → " +
+                        "${selection.br.x.roundToInt()},${selection.br.y.roundToInt()}"
             }
         }
         editor.onSelectionChanged = { refreshDebug(it) }
         modeGroup.setOnCheckedChangeListener { _, _ -> refreshDebug() }
         arcSeek.setOnSeekBarChangeListener(simpleSeekListener { refreshDebug() })
-        curveSeek.setOnSeekBarChangeListener(simpleSeekListener { refreshDebug() })
         editor.post { refreshDebug() }
+
+        // Auto-detect the label corners on a background thread; fall back to the
+        // default rectangle silently when detection fails.
+        lifecycleScope.launch {
+            val detected = withContext(Dispatchers.Default) {
+                runCatching { LabelDetector.detect(bitmap) }.getOrNull()
+            }
+            if (detected != null && detected.size == 4) {
+                editor.setSelection(
+                    EditSelection(
+                        tl = detected[0],
+                        tr = detected[1],
+                        bl = detected[3],
+                        br = detected[2],
+                    ),
+                )
+            }
+        }
 
         val generateButton = primaryButton("生成展开图") {
             val mode = if (modeGroup.checkedRadioButtonId == cylinderButton.id) SingleMode.CYLINDER else SingleMode.PERSPECTIVE
-            val selection = editor.selection
-            val sideCoverage = currentSideCoverage()
-            val verticalPerspective = currentCurve()
+            val selection = editor.currentSelection
+            val thetaSpan = currentThetaSpan()
             generateButtonState(controls, false)
             lifecycleScope.launch {
                 try {
                     val result = withContext(Dispatchers.Default) {
-                        generateSingleResult(bitmap, selection, mode, sideCoverage, verticalPerspective)
+                        generateSingleResult(bitmap, selection, mode, thetaSpan)
                     }
                     showResultScreen(result, editSource = bitmap, fromScan = false)
                 } catch (error: Throwable) {
@@ -378,67 +507,239 @@ class MainActivity : ComponentActivity() {
     private fun showResultScreen(result: Bitmap, editSource: Bitmap?, fromScan: Boolean) {
         stopCamera()
         val root = verticalRoot()
-        val imageView = ImageView(this).apply {
+
+        // Top bar
+        val topBar = horizontalBar().apply { setPadding(dp(14), dp(10), dp(14), dp(6)) }
+        topBar.addView(
+            TextView(this).apply {
+                text = "展开结果"
+                textSize = 18f
+                setTextColor(getColor(R.color.color_text))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            },
+        )
+        topBar.addView(
+            secondaryButton("首页") { showHome() },
+        )
+        root.addView(topBar)
+
+        // Image area: mode container (compare / source / result)
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(11, 14, 18))
+        }
+        root.addView(container, LinearLayout.LayoutParams(match(), 0, 1f))
+
+        // Always-available single result view
+        val resultView = ImageView(this).apply {
             setImageBitmap(result)
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.rgb(16, 20, 24))
+            visibility = View.GONE
         }
-        root.addView(imageView, LinearLayout.LayoutParams(match(), 0, 1f))
+        container.addView(resultView, matchFrame())
 
+        // Optional before/after compare view (only when source exists)
+        val compareView: View? = if (editSource != null) {
+            beforeAfterView(editSource, result).apply { visibility = View.GONE }
+                .also { container.addView(it, matchFrame()) }
+        } else {
+            null
+        }
+
+        // Optional source view
+        val sourceView: View? = if (editSource != null) {
+            ImageView(this).apply {
+                setImageBitmap(editSource)
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                visibility = View.GONE
+            }.also { container.addView(it, matchFrame()) }
+        } else {
+            null
+        }
+
+        // Mode chips
+        val modeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setBackgroundColor(Color.rgb(11, 14, 18))
+        }
+        if (editSource != null) {
+            val modeGroup = RadioGroup(this).apply {
+                orientation = RadioGroup.HORIZONTAL
+            }
+            val compareBtn = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = "对比"
+                setTextColor(getColor(R.color.color_text))
+                isChecked = true
+            }
+            val sourceBtn = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = "原图"
+                setTextColor(getColor(R.color.color_text_secondary))
+            }
+            val resultBtn = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = "展开"
+                setTextColor(getColor(R.color.color_text_secondary))
+            }
+            modeGroup.addView(compareBtn)
+            modeGroup.addView(sourceBtn)
+            modeGroup.addView(resultBtn)
+            modeGroup.setOnCheckedChangeListener { _, checkedId ->
+                compareView?.visibility = if (checkedId == compareBtn.id) View.VISIBLE else View.GONE
+                sourceView?.visibility = if (checkedId == sourceBtn.id) View.VISIBLE else View.GONE
+                resultView.visibility = if (checkedId == resultBtn.id) View.VISIBLE else View.GONE
+            }
+            modeBar.addView(modeGroup)
+            // Default: compare view visible
+            compareView?.visibility = View.VISIBLE
+        } else {
+            resultView.visibility = View.VISIBLE
+        }
+        root.addView(modeBar)
+
+        // Bottom controls
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            setBackgroundColor(Color.rgb(27, 34, 41))
+            setPadding(dp(14), dp(8), dp(14), dp(14))
+            setBackgroundColor(getColor(R.color.color_surface))
         }
-        controls.addView(body("结果尺寸：${result.width} x ${result.height}"))
+        controls.addView(
+            TextView(this).apply {
+                text = "结果尺寸：${result.width} x ${result.height}"
+                textSize = 13f
+                setTextColor(getColor(R.color.color_text_secondary))
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+            },
+        )
 
         val firstRow = horizontalBar()
-        firstRow.addView(primaryButton("保存到相册") {
-            ensureSavePermission {
-                lifecycleScope.launch {
-                    try {
-                        val output = withContext(Dispatchers.IO) {
-                            ImageSaver.saveToGallery(this@MainActivity, result)
+        firstRow.addView(
+            primaryButton("保存到相册") {
+                ensureSavePermission {
+                    lifecycleScope.launch {
+                        try {
+                            val output = withContext(Dispatchers.IO) {
+                                ImageSaver.saveToGallery(this@MainActivity, result)
+                            }
+                            toast("已保存：${output.fileName}")
+                        } catch (error: Throwable) {
+                            toast("保存失败：${error.message ?: "未知错误"}")
                         }
-                        toast("已保存：${output.fileName}")
-                    } catch (error: Throwable) {
-                        toast("保存失败：${error.message ?: "未知错误"}")
                     }
                 }
-            }
-        }, weightParams(1f))
-        firstRow.addView(primaryButton("分享图片") {
-            try {
-                ImageSaver.shareBitmap(this, result)
-            } catch (error: Throwable) {
-                toast("分享失败：${error.message ?: "未知错误"}")
-            }
-        }, weightParams(1f))
+            },
+            weightParams(1f),
+        )
+        firstRow.addView(
+            primaryButton("分享图片") {
+                try {
+                    ImageSaver.shareBitmap(this, result)
+                } catch (error: Throwable) {
+                    toast("分享失败：${error.message ?: "未知错误"}")
+                }
+            },
+            weightParams(1f),
+        )
         controls.addView(firstRow)
 
         val secondRow = horizontalBar()
         if (editSource != null) {
             secondRow.addView(secondaryButton("返回编辑") { showEditScreen(editSource) }, weightParams(1f))
         }
-        secondRow.addView(secondaryButton(if (fromScan) "继续扫描" else "重新拍摄") {
-            if (fromScan) showMultiScanScreen() else showCaptureScreen()
-        }, weightParams(1f))
-        secondRow.addView(secondaryButton("首页") { showHome() }, weightParams(1f))
+        secondRow.addView(
+            secondaryButton(if (fromScan) "继续扫描" else "重新拍摄") {
+                if (fromScan) showMultiScanScreen() else showCaptureScreen()
+            },
+            weightParams(1f),
+        )
         controls.addView(secondRow)
 
         root.addView(controls)
         setContentView(root)
     }
 
+    /** Side-by-side before/after comparison view with a labeled divider. */
+    private fun beforeAfterView(before: Bitmap, after: Bitmap): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.rgb(11, 14, 18))
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageBitmap(before)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setBackgroundColor(Color.rgb(11, 14, 18))
+                    layoutParams = LinearLayout.LayoutParams(0, match(), 1f)
+                },
+            )
+            // Divider with labels
+            addView(
+                LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(getColor(R.color.color_primary))
+                    layoutParams = LinearLayout.LayoutParams(dp(2), match())
+                    addView(
+                        TextView(this@MainActivity).apply {
+                            text = "原图"
+                            textSize = 10f
+                            setTextColor(Color.WHITE)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(4), dp(8), dp(4), dp(8))
+                            setBackgroundColor(getColor(R.color.color_primary))
+                        },
+                    )
+                    addView(
+                        View(this@MainActivity).apply {
+                            layoutParams = LinearLayout.LayoutParams(match(), 0, 1f)
+                        },
+                    )
+                    addView(
+                        TextView(this@MainActivity).apply {
+                            text = "展开"
+                            textSize = 10f
+                            setTextColor(Color.WHITE)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(4), dp(8), dp(4), dp(8))
+                            setBackgroundColor(getColor(R.color.color_primary))
+                        },
+                    )
+                },
+            )
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageBitmap(after)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setBackgroundColor(Color.rgb(11, 14, 18))
+                    layoutParams = LinearLayout.LayoutParams(0, match(), 1f)
+                },
+            )
+        }
+
     private fun showMultiScanScreen() {
         ensureCameraPermission {
             stopCamera()
+            accumulatedScanAngle = 0f
             val root = verticalRoot()
             val previewFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
             val previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
             previewFrame.addView(previewView, matchFrame())
             previewFrame.addView(GuideOverlayView(this), matchFrame())
+            val progressRing = ScanProgressRing(this).apply {
+                angleDeg = 0f
+                hint = "采集一帧开始"
+            }
+            previewFrame.addView(
+                progressRing,
+                FrameLayout.LayoutParams(dp(144), dp(144), Gravity.BOTTOM or Gravity.END).apply {
+                    marginEnd = dp(18)
+                    bottomMargin = dp(18)
+                },
+            )
             root.addView(previewFrame, LinearLayout.LayoutParams(match(), 0, 1f))
 
             val controls = LinearLayout(this).apply {
@@ -508,6 +809,33 @@ class MainActivity : ComponentActivity() {
                                     exposureScore = quality.exposure,
                                 ),
                             )
+                            // Real-time guidance: align this frame's arc strip
+                            // against the previous one to update the covered
+                            // angle. offset/radius is the per-step rotation.
+                            if (scanFrames.size >= 2) {
+                                val prev = scanFrames[scanFrames.size - 2].bitmap
+                                val curr = scanFrames.last().bitmap
+                                val geometry = scanGeometryFor(curr)
+                                val stepDeg = withContext(Dispatchers.Default) {
+                                    val prevStrip = ArcStripExtractor.extract(prev, geometry, 0.5f)
+                                    val currStrip = ArcStripExtractor.extract(curr, geometry, 0.5f)
+                                    val searchRange = currStrip.width
+                                    val align = StripAligner.align(prevStrip, currStrip, searchRangeX = searchRange)
+                                    Math.toDegrees((align.offsetPx / geometry.radius).toDouble())
+                                }.toFloat()
+                                accumulatedScanAngle += stepDeg
+                                progressRing.angleDeg = accumulatedScanAngle
+                                progressRing.hint = "本步 +%.1f°".format(stepDeg)
+                                qualityText.text =
+                                    "已覆盖 %.0f° / 360°  (本步 %.1f°)\n固定手机，缓慢旋转瓶身。".format(
+                                        accumulatedScanAngle, stepDeg,
+                                    )
+                                if (accumulatedScanAngle >= 342f) {
+                                    toast("已接近一圈，可生成全环展开")
+                                }
+                            } else {
+                                progressRing.hint = "已采集 1 帧，继续旋转"
+                            }
                             captureButton.isEnabled = true
                             captureButton.text = "采集一帧"
                             refreshFrames()
@@ -527,19 +855,20 @@ class MainActivity : ComponentActivity() {
                 }
                 lifecycleScope.launch {
                     try {
-                        val stitched = withContext(Dispatchers.Default) {
-                            val strips = scanFrames.map { frame ->
-                                val bitmap = frame.bitmap
-                                StripExtractor.extractCenterStrip(
-                                    source = bitmap,
-                                    topY = (bitmap.height * 0.15f).roundToInt(),
-                                    bottomY = (bitmap.height * 0.85f).roundToInt(),
-                                    widthRatio = 0.15f,
-                                )
-                            }
-                            StripStitcher.stitch(strips, overlapRatio = 0.2f)
+                        val result = withContext(Dispatchers.Default) {
+                            val first = scanFrames.first().bitmap
+                            val geometry = scanGeometryFor(first)
+                            PanoramaBuilderFacade.build(
+                                frames = scanFrames.map { it.bitmap },
+                                geometry = geometry,
+                                thetaHalfWindow = 0.5f,
+                                searchRange = (geometry.radius * 1.0f).toInt().coerceAtLeast(1),
+                            )
                         }
-                        showResultScreen(stitched, editSource = null, fromScan = true)
+                        if (result.isClosed) {
+                            toast("已检测到闭合，输出 360° 展开图")
+                        }
+                        showResultScreen(result.panorama, editSource = null, fromScan = true)
                     } catch (error: Throwable) {
                         toast("拼接失败：${error.message ?: "未知错误"}")
                     }
@@ -550,62 +879,70 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Cylinder geometry for multi-scan. Tries auto-detection via edge analysis
+     * first (CylinderEdgeDetector); falls back to a centered default if the
+     * detector can't find edges. Correct radius is critical: a wrong radius
+     * causes arc strips to sample background pixels, which destroys NCC
+     * alignment and makes the accumulated angle wildly wrong.
+     */
+    private fun scanGeometryFor(bitmap: Bitmap): CylinderGeometry {
+        val detected = CylinderEdgeDetector.detect(bitmap.toPixelImage())
+        return detected ?: CylinderGeometry(
+            centerX = bitmap.width / 2f,
+            radius = (bitmap.width * 0.25f).coerceAtLeast(1f),
+            topY = bitmap.height * 0.15f,
+            bottomY = bitmap.height * 0.85f,
+        )
+    }
+
     private fun generateSingleResult(
         bitmap: Bitmap,
         selection: EditSelection,
         mode: SingleMode,
-        sideCoverage: Float,
-        verticalPerspective: Float,
+        thetaSpan: Float,
     ): Bitmap {
         val prepared = bitmap.prepareForProcessing()
         val scale = prepared.second
         val source = prepared.first
-        val rect = RectF(selection.rect).apply {
-            left *= scale
-            right *= scale
-            top *= scale
-            bottom *= scale
-        }
-        val centerX = selection.centerX * scale
-        val outputHeight = rect.height().roundToInt().coerceIn(240, 1600)
+
+        // Scale the four corner points into the processing-resolution space.
+        val scaledSelection = selection.scaled(scale)
+        val corners = scaledSelection.toQuad()
+
+        val avgHeight = (
+            (abs(scaledSelection.tr.y - scaledSelection.tl.y)) +
+                (abs(scaledSelection.br.y - scaledSelection.bl.y))
+            ) / 2f
+        val outputHeight = avgHeight.roundToInt().coerceIn(240, 1600)
 
         return when (mode) {
             SingleMode.PERSPECTIVE -> {
-                val outputWidth = rect.width().roundToInt().coerceIn(240, 2400)
+                val avgWidth = (
+                    (abs(scaledSelection.tr.x - scaledSelection.tl.x)) +
+                        (abs(scaledSelection.br.x - scaledSelection.bl.x))
+                    ) / 2f
+                val outputWidth = avgWidth.roundToInt().coerceIn(240, 2400)
                 PerspectiveCorrector.correct(
                     source = source,
                     points = listOf(
-                        PointF(rect.left, rect.top),
-                        PointF(rect.right, rect.top),
-                        PointF(rect.right, rect.bottom),
-                        PointF(rect.left, rect.bottom),
+                        PointF(corners.tl.x, corners.tl.y),
+                        PointF(corners.tr.x, corners.tr.y),
+                        PointF(corners.br.x, corners.br.y),
+                        PointF(corners.bl.x, corners.bl.y),
                     ),
                     outputWidth = outputWidth,
                     outputHeight = outputHeight,
                 )
             }
             SingleMode.CYLINDER -> {
-                val estimate = CylinderProjectionEstimator.estimate(
-                    centerX = centerX,
-                    leftX = rect.left,
-                    rightX = rect.right,
-                    topY = rect.top,
-                    bottomY = rect.bottom,
-                    sideCoverage = sideCoverage,
-                    verticalPerspective = verticalPerspective,
-                )
-                CylinderUnwrapper.unwrap(
+                ArcUnwrapper.unwrap(
                     source = source,
-                    params = CylinderParams(
-                        centerX = centerX,
-                        radius = estimate.radius,
-                        topY = rect.top,
-                        bottomY = rect.bottom,
-                        thetaStart = estimate.thetaStart,
-                        thetaEnd = estimate.thetaEnd,
-                        outputWidth = estimate.outputWidth,
-                        outputHeight = estimate.outputHeight,
-                        verticalPerspective = estimate.verticalPerspective,
+                    params = UnwrapParams(
+                        corners = corners,
+                        thetaSpan = thetaSpan,
+                        outputWidth = 0,
+                        outputHeight = outputHeight,
                     ),
                 )
             }
@@ -696,6 +1033,8 @@ class MainActivity : ComponentActivity() {
         Button(this).apply {
             this.text = text
             textSize = 16f
+            setBackgroundResource(R.drawable.bg_button_primary)
+            setTextColor(getColor(R.color.color_text))
             setOnClickListener { onClick() }
         }
 
@@ -703,13 +1042,18 @@ class MainActivity : ComponentActivity() {
         Button(this).apply {
             this.text = text
             textSize = 14f
+            setBackgroundResource(R.drawable.bg_button_secondary)
+            setTextColor(getColor(R.color.color_text))
             setOnClickListener { onClick() }
         }
 
     private fun overlayButton(text: String, onClick: () -> Unit): Button =
-        secondaryButton(text, onClick).apply {
-            setBackgroundColor(Color.argb(190, 20, 24, 28))
+        Button(this).apply {
+            this.text = text
+            textSize = 14f
+            setBackgroundResource(R.drawable.bg_button_overlay)
             setTextColor(Color.WHITE)
+            setOnClickListener { onClick() }
         }
 
     private fun simpleSeekListener(onChanged: () -> Unit): SeekBar.OnSeekBarChangeListener =

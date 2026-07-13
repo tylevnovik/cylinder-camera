@@ -1,0 +1,283 @@
+{
+  "frame_count": 38,
+  "geometry": {
+    "centerX": 802.0,
+    "radius": 180.5,
+    "topY": 360.0,
+    "bottomY": 2040.0
+  },
+  "theta_half_window": 0.5,
+  "strip_size": [
+    180,
+    1680
+  ],
+  "search_range": 180,
+  "pairs": [
+    {
+      "pair": 1,
+      "offset_x": 0,
+      "offset_y": 0,
+      "confidence": 0.4707,
+      "step_deg": 0.0
+    },
+    {
+      "pair": 2,
+      "offset_x": 65,
+      "offset_y": 5,
+      "confidence": 0.8012,
+      "step_deg": 20.63
+    },
+    {
+      "pair": 3,
+      "offset_x": 35,
+      "offset_y": -10,
+      "confidence": 0.8537,
+      "step_deg": 11.11
+    },
+    {
+      "pair": 4,
+      "offset_x": 41,
+      "offset_y": 3,
+      "confidence": 0.9389,
+      "step_deg": 13.01
+    },
+    {
+      "pair": 5,
+      "offset_x": 37,
+      "offset_y": -6,
+      "confidence": 0.854,
+      "step_deg": 11.74
+    },
+    {
+      "pair": 6,
+      "offset_x": 37,
+      "offset_y": 9,
+      "confidence": 0.9096,
+      "step_deg": 11.74
+    },
+    {
+      "pair": 7,
+      "offset_x": 36,
+      "offset_y": 3,
+      "confidence": 0.9029,
+      "step_deg": 11.43
+    },
+    {
+      "pair": 8,
+      "offset_x": 28,
+      "offset_y": 1,
+      "confidence": 0.9287,
+      "step_deg": 8.89
+    },
+    {
+      "pair": 9,
+      "offset_x": 41,
+      "offset_y": 5,
+      "confidence": 0.9437,
+      "step_deg": 13.01
+    },
+    {
+      "pair": 10,
+      "offset_x": 36,
+      "offset_y": -2,
+      "confidence": 0.9459,
+      "step_deg": 11.43
+    },
+    {
+      "pair": 11,
+      "offset_x": 21,
+      "offset_y": 1,
+      "confidence": 0.9711,
+      "step_deg": 6.67
+    },
+    {
+      "pair": 12,
+      "offset_x": 23,
+      "offset_y": 8,
+      "confidence": 0.9428,
+      "step_deg": 7.3
+    },
+    {
+      "pair": 13,
+      "offset_x": 32,
+      "offset_y": -1,
+      "confidence": 0.9122,
+      "step_deg": 10.16
+    },
+    {
+      "pair": 14,
+      "offset_x": 41,
+      "offset_y": -5,
+      "confidence": 0.9211,
+      "step_deg": 13.01
+    },
+    {
+      "pair": 15,
+      "offset_x": 38,
+      "offset_y": -2,
+      "confidence": 0.9365,
+      "step_deg": 12.06
+    },
+    {
+      "pair": 16,
+      "offset_x": 16,
+      "offset_y": 5,
+      "confidence": 0.9577,
+      "step_deg": 5.08
+    },
+    {
+      "pair": 17,
+      "offset_x": 33,
+      "offset_y": -3,
+      "confidence": 0.9407,
+      "step_deg": 10.48
+    },
+    {
+      "pair": 18,
+      "offset_x": 17,
+      "offset_y": 9,
+      "confidence": 0.909,
+      "step_deg": 5.4
+    },
+    {
+      "pair": 19,
+      "offset_x": 29,
+      "offset_y": 1,
+      "confidence": 0.9458,
+      "step_deg": 9.21
+    },
+    {
+      "pair": 20,
+      "offset_x": 60,
+      "offset_y": 0,
+      "confidence": 0.8969,
+      "step_deg": 19.05
+    },
+    {
+      "pair": 21,
+      "offset_x": 31,
+      "offset_y": 2,
+      "confidence": 0.8742,
+      "step_deg": 9.84
+    },
+    {
+      "pair": 22,
+      "offset_x": 15,
+      "offset_y": -8,
+      "confidence": 0.8772,
+      "step_deg": 4.76
+    },
+    {
+      "pair": 23,
+      "offset_x": 43,
+      "offset_y": -8,
+      "confidence": 0.815,
+      "step_deg": 13.65
+    },
+    {
+      "pair": 24,
+      "offset_x": 51,
+      "offset_y": 9,
+      "confidence": 0.9091,
+      "step_deg": 16.19
+    },
+    {
+      "pair": 25,
+      "offset_x": 26,
+      "offset_y": 5,
+      "confidence": 0.88,
+      "step_deg": 8.25
+    },
+    {
+      "pair": 26,
+      "offset_x": 43,
+      "offset_y": 7,
+      "confidence": 0.8717,
+      "step_deg": 13.65
+    },
+    {
+      "pair": 27,
+      "offset_x": 8,
+      "offset_y": 1,
+      "confidence": 0.9811,
+      "step_deg": 2.54
+    },
+    {
+      "pair": 28,
+      "offset_x": 31,
+      "offset_y": 4,
+      "confidence": 0.9656,
+      "step_deg": 9.84
+    },
+    {
+      "pair": 29,
+      "offset_x": 47,
+      "offset_y": -8,
+      "confidence": 0.9359,
+      "step_deg": 14.92
+    },
+    {
+      "pair": 30,
+      "offset_x": 23,
+      "offset_y": 2,
+      "confidence": 0.8068,
+      "step_deg": 7.3
+    },
+    {
+      "pair": 31,
+      "offset_x": 31,
+      "offset_y": -2,
+      "confidence": 0.8027,
+      "step_deg": 9.84
+    },
+    {
+      "pair": 32,
+      "offset_x": 38,
+      "offset_y": 1,
+      "confidence": 0.7192,
+      "step_deg": 12.06
+    },
+    {
+      "pair": 33,
+      "offset_x": 37,
+      "offset_y": -2,
+      "confidence": 0.6955,
+      "step_deg": 11.74
+    },
+    {
+      "pair": 34,
+      "offset_x": 44,
+      "offset_y": 4,
+      "confidence": 0.8748,
+      "step_deg": 13.97
+    },
+    {
+      "pair": 35,
+      "offset_x": 38,
+      "offset_y": 9,
+      "confidence": 0.7862,
+      "step_deg": 12.06
+    },
+    {
+      "pair": 36,
+      "offset_x": 33,
+      "offset_y": -13,
+      "confidence": 0.8318,
+      "step_deg": 10.48
+    },
+    {
+      "pair": 37,
+      "offset_x": 29,
+      "offset_y": -5,
+      "confidence": 0.9005,
+      "step_deg": 9.21
+    }
+  ],
+  "accumulated_angle_deg": 391.71,
+  "is_closed": true,
+  "panorama_size": [
+    1134,
+    1710
+  ],
+  "low_confidence_pairs": []
+}

@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">柱面标签扫描器</string>
+    <string name="app_name">柱面扫描</string>
+    <string name="app_tagline">手机一拍，圆柱变平</string>
+    <string name="feature_single_title">单张柱面展开</string>
+    <string name="feature_single_desc">拍一张圆柱瓶身标签，一键反投影成规则长方形</string>
+    <string name="feature_scan_title">环面全景扫描</string>
+    <string name="feature_scan_desc">多帧采集 + NCC 配准，生成完整 360° 展开图</string>
+    <string name="feature_import_title">相册样张测试</string>
+    <string name="feature_import_desc">导入已有照片，复用同一套选区与展开流程</string>
 </resources>

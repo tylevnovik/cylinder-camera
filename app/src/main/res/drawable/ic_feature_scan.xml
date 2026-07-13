@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32"
+    android:tint="@color/color_primary">
+
+    <!-- Outer ring -->
+    <path
+        android:pathData="M16,4 C9.4,4 4,9.4 4,16 C4,22.6 9.4,28 16,28 C22.6,28 28,22.6 28,16 C28,9.4 22.6,4 16,4 Z M16,7 C21,7 25,11 25,16 C25,21 21,25 16,25 C11,25 7,21 7,16 C7,11 11,7 16,7 Z"
+        android:fillColor="#FF000000"
+        android:strokeColor="#00000000" />
+
+    <!-- Arrows indicating rotation -->
+    <path
+        android:pathData="M16,4 L19,7 L16,10"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M16,28 L13,25 L16,22"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+</vector>

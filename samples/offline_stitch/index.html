@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>全局优化 vs 之前方案</title>
+<style>
+  body { margin: 0; padding: 20px; background: #1a1a1a; color: #eee; font-family: -apple-system, sans-serif; line-height: 1.5; }
+  h1 { font-size: 20px; }
+  h2 { font-size: 15px; margin-top: 24px; color: #fc6; }
+  .info { background: #2a2a2a; padding: 12px 16px; border-radius: 6px; margin: 8px 0; border-left: 4px solid #6cf; }
+  .good { border-left: 4px solid #60ff60; }
+  .bad { border-left: 4px solid #ff6060; }
+  img { max-width: 100%; border: 1px solid #444; margin: 8px 0; }
+  code { background: #333; padding: 2px 6px; border-radius: 3px; color: #fc6; }
+</style>
+</head>
+<body>
+<h1>全局优化结果</h1>
+
+<div class="info good">
+  <b>核心改进</b>：不再贪心累积，而是全局检测并修复假匹配。<br>
+  <b>修复的假匹配</b>（NCC 在重复纹理上匹配到错误周期）：
+  <ul>
+    <li>pair 2: 65px → 38px（局部中位数）</li>
+    <li>pair 20: 60px → 23px</li>
+    <li>pair 29: 47px → 27px</li>
+  </ul>
+  <b>累积角度</b>：391.7° → <b>365.0°</b>（接近 360°，闭合）<br>
+  <b>输出</b>：1134x1707，trim 到 360°
+</div>
+
+<h2>全局优化结果（panorama_global_opt.jpg）</h2>
+<img src="panorama_global_opt.jpg" alt="global opt">
+
+<h2>之前的结果（panorama.jpg，391.7° 过冲）</h2>
+<div class="info bad">
+  之前累积 391.7°（过冲 31°），包含 3 个假匹配导致内容跳过 + trim 切掉右侧。
+</div>
+<img src="panorama.jpg" alt="old">
+
+<h2>对比</h2>
+<div class="info">
+  <b>全局优化</b>：365°（接近 360°），假匹配被修复，内容连续无跳过。<br>
+  <b>之前</b>：391.7°（过冲 31°），假匹配导致内容跳过，trim 切掉右侧。<br><br>
+  请看全局优化结果是否改善了错位和"两边被切"的问题。<br>
+  如果还有问题，告诉我具体位置。
+</div>
+</body>
+</html>
